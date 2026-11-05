@@ -1090,3 +1090,12 @@ kbd.kbd {
     font-size: 0.85em;
     line-height: 1.45;
 }
+
+.early-badge {
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 3px;
+    font-size: 0.75em;
+    background: #6b4a12;
+    color: #ffd27a;
+}

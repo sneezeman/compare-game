@@ -632,6 +632,7 @@ def view_past_result(filename):
         all_metrics=all_metrics,
         **_eval_command_payload(ranking),
         roi=saved['roi'],
+        finished_early=saved['finished_early'] or None,
         date=saved['date'],
         user=saved['user'],
         filename=os.path.relpath(path, os.path.normpath(results_dir)),
@@ -1470,6 +1471,9 @@ def tournament_finish(session_id):
     t = tdata['tournament']
     candidates = tdata['candidates']
     with _state_lock:
+        if not t.is_done():
+            done_n, est_total = t.progress()
+            tdata['finished_early'] = f'after {done_n} of ~{est_total} comparisons'
         t.force_finish()
         results = list(t.results) if t.results else []
         top_k = list(t.get_top_k()) if t.get_top_k() else []
@@ -1488,6 +1492,7 @@ def tournament_finish(session_id):
         'pair': None,
         'progress': {'current': current, 'total': total},
         'done': True,
+        'finished_early': tdata.get('finished_early'),
         'ranking': ranking,
         'top3': top3,
         # Copy-pastable eval command for the winner (see tournament_choice).
@@ -1581,6 +1586,8 @@ def _auto_save_results(ranking, all_metrics, tdata):
         lines.append(f'OTF radius: {r_o}')
         lines.append(f'ROI: {roi or "none"}')
         lines.append(f'Total comparisons: {t.comparison_count}')
+        if tdata.get('finished_early'):
+            lines.append(f"Finished early: {tdata['finished_early']}")
         lines.append('')
 
         top3_labels = [c.get('full_label', c['label']) for c in ranking[:3]]
@@ -1763,6 +1770,7 @@ def scan_past_results():
                 'gifs': [],
                 'roi': '',
                 'top3': '',
+                'finished_early': '',
             }
             for line in lines[:15]:
                 line = line.strip()
@@ -1778,6 +1786,8 @@ def scan_past_results():
                     info['roi'] = line[4:].strip()
                 elif line.startswith('Top 3:'):
                     info['top3'] = line[6:].strip()
+                elif line.startswith('Finished early:'):
+                    info['finished_early'] = line[15:].strip()
 
             past_results.append(info)
         except Exception:

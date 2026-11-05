@@ -428,6 +428,7 @@ async function loadPastResults() {
             div.innerHTML = `
                 <div class="past-result-info">
                     <span class="past-result-date">${escapeHtml(dateStr)}</span>
+                    ${r.finished_early ? `<span class="early-badge" title="Finished early, ${escapeHtml(r.finished_early)}">early</span>` : ''}
                     <span class="past-result-gifs">${escapeHtml(gifsStr)}</span>
                     <span class="past-result-top3">${escapeHtml(r.top3 || '')}</span>
                 </div>
@@ -457,7 +458,8 @@ async function viewPastResult(filename) {
     state.roi = data.roi || null;
     state.crossViewJobId = null;
     showResults(data.ranking, data.top3, data.all_metrics, null, data.eval_command,
-                { skipped: data.eval_skipped, winnerIsRaw: data.eval_winner_is_raw },
+                { skipped: data.eval_skipped, winnerIsRaw: data.eval_winner_is_raw,
+                          finishedEarly: data.finished_early },
                 { date: data.date, user: data.user, filename: data.filename });
 }
 
@@ -1481,7 +1483,8 @@ async function startTournament() {
         // Handle immediate completion (e.g., 1 candidate after RAW exclusion)
         if (data.done) {
             showResults(data.ranking, data.top3, data.all_metrics, data.save_path, data.eval_command,
-                        { skipped: data.eval_skipped, winnerIsRaw: data.eval_winner_is_raw });
+                        { skipped: data.eval_skipped, winnerIsRaw: data.eval_winner_is_raw,
+                          finishedEarly: data.finished_early });
             return;
         }
 
@@ -1752,7 +1755,8 @@ async function submitChoice(winner) {
 
         if (data.done) {
             showResults(data.ranking, data.top3, data.all_metrics, data.save_path, data.eval_command,
-                        { skipped: data.eval_skipped, winnerIsRaw: data.eval_winner_is_raw });
+                        { skipped: data.eval_skipped, winnerIsRaw: data.eval_winner_is_raw,
+                          finishedEarly: data.finished_early });
             return;
         }
 
@@ -1778,7 +1782,8 @@ async function finishEarly() {
         const data = await resp.json();
         if (data.done) {
             showResults(data.ranking, data.top3, data.all_metrics, data.save_path, data.eval_command,
-                        { skipped: data.eval_skipped, winnerIsRaw: data.eval_winner_is_raw });
+                        { skipped: data.eval_skipped, winnerIsRaw: data.eval_winner_is_raw,
+                          finishedEarly: data.finished_early });
         }
     } catch (e) {
         alert('Network error: ' + e.message);
@@ -2024,6 +2029,14 @@ async function showResults(ranking, top3, serverMetrics, savePath, evalCommand, 
     }
     const crossView = document.getElementById('cross-view-section');
     if (crossView && saved) crossView.style.display = 'none';
+
+    const earlyNote = document.getElementById('early-finish-note');
+    const early = evalInfo && evalInfo.finishedEarly;
+    earlyNote.style.display = early ? '' : 'none';
+    earlyNote.textContent = early
+        ? `Finished early, ${early}. Only the pairs actually compared are ordered, `
+          + 'so this top 3 may not reflect a choice.'
+        : '';
 
     const podium = document.getElementById('results-podium');
     podium.innerHTML = '';

@@ -306,3 +306,34 @@ def test_finish_saves_even_if_a_gif_left(app_mod, tmp_path):
     r = client.post(f'/api/tournament/{sid}/finish', headers=auth)
     assert r.status_code == 200
     assert list((tmp_path / 'results').rglob('tournament_*.tsv'))
+
+
+def test_early_finish_is_marked_everywhere(app_mod, tmp_path):
+    own, _, auth = _two_tenants(app_mod, tmp_path)
+    client = app_mod.app.test_client()
+    sid = client.post('/api/tournament/start', headers=auth,
+                      json={'experiments': [{'exp_id': own}]}).get_json()['session_id']
+    r = client.post(f'/api/tournament/{sid}/finish', headers=auth).get_json()
+    assert r['finished_early'].startswith('after 0 of ~')
+
+    tsv = next((tmp_path / 'results').rglob('tournament_*.tsv'))
+    assert 'Finished early: after 0 of ~' in tsv.read_text()
+    app_mod.scan_past_results()
+    listed = client.get('/api/past-results', headers=auth).get_json()['results']
+    assert listed[0]['finished_early'].startswith('after 0')
+    rel = tsv.relative_to(tmp_path / 'results').as_posix()
+    view = client.get(f'/api/past-results/view/{rel}', headers=auth).get_json()
+    assert view['finished_early'].startswith('after 0')
+
+
+def test_completed_tournament_is_not_marked(app_mod, tmp_path):
+    own, _, auth = _two_tenants(app_mod, tmp_path)
+    client = app_mod.app.test_client()
+    data = client.post('/api/tournament/start', headers=auth,
+                       json={'experiments': [{'exp_id': own}]}).get_json()
+    sid = data['session_id']
+    while not data.get('done'):
+        data = client.post(f'/api/tournament/{sid}/choice', headers=auth,
+                           json={'winner': 'left'}).get_json()
+    assert not data.get('finished_early')
+    assert 'Finished early' not in next((tmp_path / 'results').rglob('*.tsv')).read_text()

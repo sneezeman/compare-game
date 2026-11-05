@@ -1,7 +1,8 @@
 """Parse a saved tournament TSV back into the data the results screen shows."""
 
 _HEADER_KEYS = {'Date': 'date', 'User': 'user', 'GIFs': 'gifs', 'ROI': 'roi',
-                'OTF radius': 'r_o', 'Total comparisons': 'comparisons'}
+                'OTF radius': 'r_o', 'Total comparisons': 'comparisons',
+                'Finished early': 'finished_early'}
 
 
 def parse_result_tsv(text):
@@ -12,7 +13,7 @@ def parse_result_tsv(text):
     (a tournament saved with no metrics) give an empty ranking.
     """
     out = {'date': '', 'user': '', 'gifs': [], 'roi': '', 'r_o': '',
-           'comparisons': '', 'metric_names': [], 'ranking': []}
+           'comparisons': '', 'finished_early': '', 'metric_names': [], 'ranking': []}
     lines = text.splitlines()
     i = 0
     while i < len(lines):
