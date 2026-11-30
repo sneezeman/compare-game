@@ -337,3 +337,23 @@ def test_completed_tournament_is_not_marked(app_mod, tmp_path):
                            json={'winner': 'left'}).get_json()
     assert not data.get('finished_early')
     assert 'Finished early' not in next((tmp_path / 'results').rglob('*.tsv')).read_text()
+
+
+def test_cancel_drops_unstarted_tournament_without_saving(app_mod, tmp_path):
+    own, _, auth = _two_tenants(app_mod, tmp_path)
+    client = app_mod.app.test_client()
+    sid = client.post('/api/tournament/start', headers=auth,
+                      json={'experiments': [{'exp_id': own}]}).get_json()['session_id']
+    assert client.post(f'/api/tournament/{sid}/cancel', headers=auth).status_code == 200
+    assert sid not in app_mod.tournaments
+    assert not list((tmp_path / 'results').rglob('*.tsv'))
+
+
+def test_cancel_refused_after_a_pick(app_mod, tmp_path):
+    own, _, auth = _two_tenants(app_mod, tmp_path)
+    client = app_mod.app.test_client()
+    sid = client.post('/api/tournament/start', headers=auth,
+                      json={'experiments': [{'exp_id': own}]}).get_json()['session_id']
+    client.post(f'/api/tournament/{sid}/choice', headers=auth, json={'winner': 'left'})
+    assert client.post(f'/api/tournament/{sid}/cancel', headers=auth).status_code == 409
+    assert sid in app_mod.tournaments

@@ -3,7 +3,6 @@ Partial merge-sort tournament to identify top-3 epochs.
 Supports undo via an explicit state stack.
 """
 
-import math
 from datetime import datetime
 
 
@@ -17,8 +16,6 @@ class Tournament:
         # sorted sublists that get merged pairwise
         self.sublists = [[x] for x in self.items]
         self.top_k = min(3, self.n)
-        # estimate total comparisons
-        self.estimated_total = self._estimate_comparisons()
         self.comparison_count = 0
         self.results = None  # set when done
 
@@ -41,20 +38,42 @@ class Tournament:
         # Advance to first comparison
         self._advance_to_next_comparison()
 
-    def _estimate_comparisons(self):
-        n = self.n
-        if n <= self.top_k:
-            return max(0, n - 1)
-        # Full merge sort minus savings from short-circuiting last merge
-        # Each round does ~n comparisons in the worst case for full merges
-        # Last round: only top_k comparisons needed
-        rounds = int(math.ceil(math.log2(max(n, 2))))
-        # Worst case: each non-final round merges all pairs fully
-        full_round_comps = sum(min(n, 2**r) - 1 for r in range(1, rounds))
-        # Actually simplify: n*log2(n) is the standard merge sort estimate
-        # With top_k short-circuit on last merge, save (n - top_k)
-        estimate = int(n * math.log2(max(n, 2))) - (n - self.top_k)
-        return max(n - 1, estimate)
+    @staticmethod
+    def _merge_cost(a, b):
+        """Expected comparisons to fully merge sorted lists of sizes a and b."""
+        if a == 0 or b == 0:
+            return 0.0
+        return a + b - a / (b + 1) - b / (a + 1)
+
+    def _expected_remaining(self):
+        """Expected comparisons left, from the current merge state.
+
+        A round with a single merge stops after top_k picks (see
+        _advance_to_next_comparison); every other merge runs in full.
+        """
+        if self.results is not None:
+            return 0.0
+        k = self.top_k
+        cost = self._merge_cost(len(self._left) - self._li, len(self._right) - self._ri)
+        if not self._merge_queue and not self._new_sublists:
+            cost = min(cost, k - len(self._merged))
+
+        # Sublist sizes the next round starts from, in merge order
+        sizes = [len(s) for s in self._new_sublists] + [len(self._left) + len(self._right)]
+        for left, right in self._merge_queue:
+            cost += self._merge_cost(len(left), len(right))
+            sizes.append(len(left) + len(right))
+        if self._leftover:
+            sizes.append(len(self._leftover))
+
+        while len(sizes) > 1:
+            pairs = list(zip(sizes[0::2], sizes[1::2]))
+            if len(pairs) == 1:
+                cost += min(k, self._merge_cost(*pairs[0]))
+            else:
+                cost += sum(self._merge_cost(a, b) for a, b in pairs)
+            sizes = [a + b for a, b in pairs] + ([sizes[-1]] if len(sizes) % 2 else [])
+        return cost
 
     def _prepare_merge_round(self):
         """Pair up sublists for a merge round."""
@@ -224,8 +243,11 @@ class Tournament:
         return self.current_pair()
 
     def progress(self):
-        """Return (current, estimated_total)."""
-        return (self.comparison_count, max(self.estimated_total, self.comparison_count + 1))
+        """Return (current, estimated_total), re-estimated from the live state."""
+        if self.is_done():
+            return (self.comparison_count, self.comparison_count)
+        remaining = max(1, round(self._expected_remaining()))
+        return (self.comparison_count, self.comparison_count + remaining)
 
     def get_top_k(self):
         """Return top-k results once done."""

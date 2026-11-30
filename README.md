@@ -109,7 +109,7 @@ You'll be shown two epoch crops. For each pair:
 - Press **Space twice** to select the currently visible image as the winner
 - Press **Enter** to declare a tie (metrics break it using z-score-normalized voting, with an explanation shown)
 - Press **Ctrl+Z** to undo your last choice
-- Press **Esc** to finish early with current rankings
+- Press **Esc** to finish early with current rankings. A dialog asks first, and the result is saved marked "early". Before the first pick, Esc goes back to the GIF list and saves nothing
 
 The metrics table uses **color-coded intensity** — big differences between candidates produce vivid green/gray, small differences stay muted.
 
@@ -134,7 +134,7 @@ To reopen the results screen of any finished tournament, expand **Past Results**
 | Space (x2) | Select visible image as winner |
 | Enter | Tie (z-score metrics decide, shows explanation) |
 | Ctrl+Z | Undo last choice |
-| Esc | Finish early with current rankings |
+| Esc | Finish early (asks first); before the first pick, back to the list |
 
 ## Auto-Saved Results
 

@@ -208,8 +208,16 @@
             <div class="hint-row"><kbd>Space</kbd> <kbd>Space</kbd> Select winner</div>
             <div class="hint-row"><kbd>Enter</kbd> Tie (metrics decide)</div>
             <div class="hint-row"><kbd>Ctrl+Z</kbd> Undo</div>
-            <div class="hint-row"><kbd>Esc</kbd> Finish early</div>
+            <div class="hint-row"><kbd>Esc</kbd> Finish early (before the first pick: back to the list)</div>
         </div>
+
+        <dialog id="finish-early-dialog" class="confirm-dialog">
+            <p id="finish-early-text"></p>
+            <div class="dialog-actions">
+                <button id="finish-early-keep" class="btn">Keep comparing</button>
+                <button id="finish-early-go" class="btn btn-secondary">Finish early</button>
+            </div>
+        </dialog>
     </div>
 
     <!-- Phase 4: Results -->

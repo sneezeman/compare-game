@@ -1547,6 +1547,10 @@ function initTournamentUI() {
 
 function handleTournamentKey(e) {
     if (!document.getElementById('phase-tournament').classList.contains('active')) return;
+    if (document.getElementById('finish-early-dialog').open) return;
+
+    // A held key repeats, and a held Space would pick winners on its own.
+    if (e.repeat) { e.preventDefault(); return; }
     if (state.submitting) return;
 
     if (e.key === 'ArrowLeft') {
@@ -1573,7 +1577,8 @@ function handleTournamentKey(e) {
         undoChoice();
     } else if (e.key === 'Escape') {
         e.preventDefault();
-        finishEarly();
+        if (state.progress && state.progress.current === 0) cancelTournament();
+        else finishEarly();
     }
 }
 
@@ -1770,10 +1775,47 @@ async function submitChoice(winner) {
     }
 }
 
+// Esc before the first pick: drop the tournament and go back to the GIF list.
+async function cancelTournament() {
+    if (state.submitting || !state.sessionId) return;
+    state.submitting = true;
+    try {
+        const resp = await fetch(`/api/tournament/${state.sessionId}/cancel`, { method: 'POST' });
+        if (!resp.ok) { alert(await serverError(resp)); return; }
+    } catch (e) {
+        alert('Network error: ' + e.message);
+        return;
+    } finally {
+        state.submitting = false;
+    }
+    rememberSession(null);
+    showPhase('upload');  // leave the tournament phase so reload doesn't ask to confirm
+    location.reload();
+}
+
+// Resolves true only on a click of "Finish early". Enter, Space and Esc keep comparing.
+function confirmFinishEarly() {
+    const dlg = document.getElementById('finish-early-dialog');
+    const keep = document.getElementById('finish-early-keep');
+    const go = document.getElementById('finish-early-go');
+    const p = state.progress || { current: 0, total: 0 };
+    document.getElementById('finish-early-text').textContent =
+        `Only ${p.current} of ~${p.total} comparisons are done. ` +
+        'If you finish now, the top 3 is not a real ranking, and the result is saved marked "early".';
+    return new Promise(resolve => {
+        keep.onclick = () => dlg.close('keep');
+        go.onclick = () => dlg.close('finish');
+        dlg.onclose = () => resolve(dlg.returnValue === 'finish');
+        dlg.returnValue = '';
+        dlg.showModal();
+        keep.focus();
+    });
+}
+
 async function finishEarly() {
     if (state.submitting) return;
     if (!state.sessionId) return;
-    if (!confirm('Finish the tournament early with current rankings?')) return;
+    if (!(await confirmFinishEarly())) return;
 
     state.submitting = true;
     try {
@@ -1813,6 +1855,7 @@ async function undoChoice() {
 }
 
 function updateProgress(progress) {
+    state.progress = progress;
     const bar = document.getElementById('progress-bar');
     const text = document.getElementById('progress-text');
     const pct = Math.min(100, (progress.current / progress.total) * 100);

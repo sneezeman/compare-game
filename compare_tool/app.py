@@ -1508,6 +1508,22 @@ def tournament_finish(session_id):
     return jsonify(**result)
 
 
+@app.route('/api/tournament/<session_id>/cancel', methods=['POST'])
+def tournament_cancel(session_id):
+    """Drop a tournament that has no picks yet, without saving a result."""
+    tdata = tournaments.get(session_id)
+    if not tdata:
+        return jsonify(error='No active tournament'), 404
+    if tdata.get('username') is not None and tdata.get('username') != getattr(g, 'username', None):
+        return jsonify(error='Access denied'), 403
+
+    with _state_lock:
+        if tdata['tournament'].comparison_count > 0:
+            return jsonify(error='Comparisons already made, so finish it instead'), 409
+        tournaments.pop(session_id, None)
+    return jsonify(cancelled=True)
+
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------

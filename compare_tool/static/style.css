@@ -1099,3 +1099,23 @@ kbd.kbd {
     background: #6b4a12;
     color: #ffd27a;
 }
+
+.confirm-dialog {
+    max-width: 480px;
+    padding: 20px 24px;
+    background: #16213e;
+    color: #eee;
+    border: 1px solid #e94560;
+    border-radius: 8px;
+}
+
+.confirm-dialog::backdrop {
+    background: rgba(0, 0, 0, 0.6);
+}
+
+.confirm-dialog .dialog-actions {
+    display: flex;
+    gap: 10px;
+    justify-content: flex-end;
+    margin-top: 16px;
+}
