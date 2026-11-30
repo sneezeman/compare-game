@@ -103,26 +103,26 @@ def test_build_sh_uses_submit_eval():
     sh = build_sh(collect_eval_rows([_result(FT, 142), _result(FT2, 175)]))
     assert sh.startswith('#!/bin/bash')
     # Prompts once for the metadata dir, which every line then reuses.
-    assert 'read -rp' in sh and 'metadir' in sh
+    assert 'read -rp' in sh and 'denoisedir' in sh
     # One submit_eval.sh line per row; the older scripts are gone entirely.
-    assert sh.count('bash /data/projects/xni/staff/avorobyev/sbatch_jobs/submit_eval.sh "$metadir/') == 2
+    assert sh.count('bash /data/projects/xni/staff/avorobyev/sbatch_jobs/submit_eval.sh "$denoisedir/metadata/') == 2
     for gone in ('batch_eval.sh', 'eval_manual.sh', 'sed ', 'workdir'):
         assert gone not in sh, f'{gone!r} should no longer appear'
     # 4-arg transfer-learning form: path, epoch, checkpoint NAME, finetune epoch.
-    assert ('bash /data/projects/xni/staff/avorobyev/sbatch_jobs/submit_eval.sh "$metadir/NM0029_HT_100nm_T001_0001_rec_.json" "142" '
+    assert ('bash /data/projects/xni/staff/avorobyev/sbatch_jobs/submit_eval.sh "$denoisedir/metadata/NM0029_HT_100nm_T001_0001_rec_.json" "142" '
             '"NM0029_HT_100nm_T000_0001_rec_" "140"') in sh
-    assert ('bash /data/projects/xni/staff/avorobyev/sbatch_jobs/submit_eval.sh "$metadir/NM0029_HT_100nm_T001_0001_rec_.json" "175" '
+    assert ('bash /data/projects/xni/staff/avorobyev/sbatch_jobs/submit_eval.sh "$denoisedir/metadata/NM0029_HT_100nm_T001_0001_rec_.json" "175" '
             '"NM0029_HT_100nm_T014_0001_rec_" "170"') in sh
 
 
 def test_build_sh_strips_trailing_slash_from_entered_dir():
     # The generated script must normalise what the user types at the prompt.
     sh = build_sh(collect_eval_rows([_result(FT, 142)]))
-    assert 'metadir="${metadir%/}"' in sh
+    assert 'denoisedir="${denoisedir%/}"' in sh
 
 
 def test_command_for_winner_finetune_is_four_args():
-    cmd = command_for_winner(f'{FT} Ep.142', metadata_dir='/data/d/denoising/metadata')
+    cmd = command_for_winner(f'{FT} Ep.142', denoising_dir='/data/d/denoising')
     assert cmd == ('bash /data/projects/xni/staff/avorobyev/sbatch_jobs/submit_eval.sh "/data/d/denoising/metadata/'
                    'NM0029_HT_100nm_T001_0001_rec_.json" "142" '
                    '"NM0029_HT_100nm_T000_0001_rec_" "140"')
@@ -133,7 +133,7 @@ def test_command_for_winner_finetune_is_four_args():
 def test_command_for_winner_training_tile_is_two_args():
     # No transfer learning: submit_eval.sh derives checkpoint/finetune itself,
     # so only 2 positional arguments may be emitted (3 would be rejected).
-    cmd = command_for_winner(f'{TR} Ep.30', metadata_dir='/data/d/denoising/metadata')
+    cmd = command_for_winner(f'{TR} Ep.30', denoising_dir='/data/d/denoising')
     assert cmd == ('bash /data/projects/xni/staff/avorobyev/sbatch_jobs/submit_eval.sh "/data/d/denoising/metadata/'
                    'NM0029_HT_100nm_T000_0001_rec_.json" "30"')
     assert cmd.count('"') == 4  # exactly two quoted args
@@ -143,27 +143,47 @@ def test_command_for_winner_training_tile_without_tile_token():
     # Live datasets include names with no T<number> token at all.
     gif = ('ls3640/tardi3_tun/corrected_tardi3_tun_HT_real050nm_srs23_0001_rec_/'
            'all_epochs_view0_0-60_raw.gif')
-    cmd = command_for_winner(f'{gif} Ep.55', metadata_dir='/m')
-    assert cmd == ('bash /data/projects/xni/staff/avorobyev/sbatch_jobs/submit_eval.sh "/m/corrected_tardi3_tun_HT_real050nm_srs23_0001_rec_.json" '
+    cmd = command_for_winner(f'{gif} Ep.55', denoising_dir='/d')
+    assert cmd == ('bash /data/projects/xni/staff/avorobyev/sbatch_jobs/submit_eval.sh "/d/metadata/corrected_tardi3_tun_HT_real050nm_srs23_0001_rec_.json" '
                    '"55"')
 
 
 def test_command_for_winner_placeholder_when_no_dir():
     cmd = command_for_winner(f'{TR} Ep.30')
-    assert cmd.startswith('bash /data/projects/xni/staff/avorobyev/sbatch_jobs/submit_eval.sh "<METADATA_DIR>/')
+    assert cmd.startswith('bash /data/projects/xni/staff/avorobyev/sbatch_jobs/submit_eval.sh "<DENOISING_DIR>/metadata/')
     assert cmd.endswith('.json" "30"')
 
 
 def test_command_for_winner_strips_trailing_slash():
-    a = command_for_winner(f'{TR} Ep.30', metadata_dir='/data/m/')
-    b = command_for_winner(f'{TR} Ep.30', metadata_dir='/data/m')
+    a = command_for_winner(f'{TR} Ep.30', denoising_dir='/data/d/')
+    b = command_for_winner(f'{TR} Ep.30', denoising_dir='/data/d')
     assert a == b
     assert '//' not in a.split('bash /data/projects/xni/staff/avorobyev/sbatch_jobs/submit_eval.sh ')[1]
 
 
-def test_command_for_winner_ignores_non_experiment_dirs():
-    # A directory that isn't an experiment at all yields no command.
-    assert command_for_winner('some/random/folder/all_epochs_view0_0-9.gif') is None
+def test_command_for_winner_rejects_shell_characters():
+    assert command_for_winner('ds/a$(x)_rec_/all_epochs_view0_0-9.gif Ep.5') is None
+
+
+def test_command_for_winner_cone_training_run():
+    cmd = command_for_winner(
+        'md1360/corrected_SN_P_6583_100nm_a_rec__cone/all_epochs_view0_0-120_raw.gif Ep.80',
+        denoising_dir='/d')
+    assert cmd.endswith('"/d/metadata/corrected_SN_P_6583_100nm_a_rec__cone.json" "80"')
+
+
+def test_command_for_winner_cone_finetune():
+    d = ('corrected_SN_T_Lad_114E_100nm_b_rec__cone_from_'
+         'corrected_SN_T_Lad_114E_100nm_a_rec__cone_60')
+    cmd = command_for_winner(f'md1360/{d}/all_epochs_view0_60-120_raw.gif Ep.95', denoising_dir='/d')
+    assert cmd.endswith('"/d/metadata/corrected_SN_T_Lad_114E_100nm_b_rec__cone.json" "95" '
+                        '"corrected_SN_T_Lad_114E_100nm_a_rec__cone" "60"')
+
+
+def test_finetune_without_rec_in_names():
+    cmd = command_for_winner('ds/YY040A_T01_from_YY037A_crop_180/all_epochs_view0_0-9.gif Ep.7',
+                             denoising_dir='/d')
+    assert cmd.endswith('"/d/metadata/YY040A_T01.json" "7" "YY037A_crop" "180"')
 
 
 def test_command_for_winner_unparseable_is_none():
@@ -186,8 +206,8 @@ def test_empty_sh_has_no_jobs():
 # `results/checkpoints/<ckpt>/weights_epoch_<fe>.torch` branch.
 
 def test_raw_winner_finetune_uses_checkpoint_epoch():
-    cmd = command_for_winner(f'{FT} RAW', metadata_dir='/m')
-    assert cmd == ('bash /data/projects/xni/staff/avorobyev/sbatch_jobs/submit_eval.sh "/m/NM0029_HT_100nm_T001_0001_rec_.json" "140" '
+    cmd = command_for_winner(f'{FT} RAW', denoising_dir='/d')
+    assert cmd == ('bash /data/projects/xni/staff/avorobyev/sbatch_jobs/submit_eval.sh "/d/metadata/NM0029_HT_100nm_T001_0001_rec_.json" "140" '
                    '"NM0029_HT_100nm_T000_0001_rec_" "140"')
     # epoch must equal finetune_epoch -> evaluates the pre-finetuning checkpoint
     assert cmd.endswith('"140" "NM0029_HT_100nm_T000_0001_rec_" "140"')
@@ -195,12 +215,12 @@ def test_raw_winner_finetune_uses_checkpoint_epoch():
 
 def test_raw_winner_training_run_has_no_command():
     # No checkpoint and no epoch: nothing meaningful to evaluate.
-    assert command_for_winner(f'{TR} RAW', metadata_dir='/m') is None
+    assert command_for_winner(f'{TR} RAW', denoising_dir='/d') is None
 
 
 def test_ranking_raw_finetune_needs_no_fallback():
     ranking = [f'{FT} RAW', f'{FT2} RAW', f'{FT} Ep.83']
-    cmd, skipped = command_for_ranking(ranking, metadata_dir='/m')
+    cmd, skipped = command_for_ranking(ranking, denoising_dir='/d')
     assert skipped == 0                      # the RAW winner itself is usable now
     assert '"140" "NM0029_HT_100nm_T000_0001_rec_" "140"' in cmd
 
@@ -208,20 +228,20 @@ def test_ranking_raw_finetune_needs_no_fallback():
 def test_ranking_falls_through_only_when_unusable():
     # Training-run RAW yields nothing, so the next ranked entry is used.
     ranking = [f'{TR} RAW', f'{FT} Ep.83']
-    cmd, skipped = command_for_ranking(ranking, metadata_dir='/m')
+    cmd, skipped = command_for_ranking(ranking, denoising_dir='/d')
     assert skipped == 1
     assert '"83"' in cmd
 
 
 def test_ranking_uses_winner_when_it_is_a_real_epoch():
-    cmd, skipped = command_for_ranking([f'{FT} Ep.142', f'{FT} Ep.99'], metadata_dir='/m')
+    cmd, skipped = command_for_ranking([f'{FT} Ep.142', f'{FT} Ep.99'], denoising_dir='/d')
     assert skipped == 0
     assert '"142"' in cmd
 
 
 def test_ranking_all_unusable_yields_nothing():
-    assert command_for_ranking([f'{TR} RAW'], metadata_dir='/m') == (None, 1)
+    assert command_for_ranking([f'{TR} RAW'], denoising_dir='/d') == (None, 1)
 
 
 def test_ranking_empty():
-    assert command_for_ranking([], metadata_dir='/m') == (None, 0)
+    assert command_for_ranking([], denoising_dir='/d') == (None, 0)

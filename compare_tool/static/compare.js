@@ -214,10 +214,10 @@ let _folderSeq = 0;
 
 const _TILE_RE = /(?:^|_)(T\d+)(?:_|$)/;
 
-// '<target>_rec__from_<source>_rec__<epoch>' -> parts, or null for other dirs.
+// '<target>_from_<source>_<epoch>' (as submit_train.sh names it) -> parts, or null.
 function parseFinetuneDir(expDir) {
     const name = expDir.split('/').pop() || expDir;
-    const m = name.match(/^(.+?_rec_)_from_(.+?_rec_)_(\d+)$/);
+    const m = name.match(/^(.+?)_from_(.+)_(\d+)$/);
     if (!m) return null;
     const tile = meta => (meta.match(_TILE_RE) || [, meta])[1];
     return { target: m[1], targetTile: tile(m[1]), sourceTile: tile(m[2]), epoch: m[3] };
@@ -1928,16 +1928,26 @@ document.addEventListener('keydown', (e) => {
     else if (e.code === 'ArrowRight') { e.preventDefault(); t3Nav(1); }
 });
 
-// The server emits the command with a <METADATA_DIR> token, because the cluster
-// path to denoising/metadata/ can't be derived from a GIF path (the beamtime
-// date isn't in it). The user's dir is kept in this browser and substituted here.
-const EVAL_DIR_KEY = 'compareGame.evalMetadataDir';
-const EVAL_DIR_TOKEN = '<METADATA_DIR>';
+// The server emits the command with a <DENOISING_DIR> token, because the
+// cluster path to the dataset's denoising/ dir can't be derived from a GIF path
+// (the beamtime date isn't in it). The user's dir is kept in this browser and
+// substituted here.
+const EVAL_DIR_KEY = 'compareGame.evalDenoisingDir';
+const OLD_EVAL_DIR_KEY = 'compareGame.evalMetadataDir';
+const EVAL_DIR_TOKEN = '<DENOISING_DIR>';
 let evalCommandTemplate = null;
 
-function savedEvalMetadataDir() {
+// Drops trailing slashes and a pasted /metadata ending.
+function cleanDenoisingDir(dir) {
+    return dir.trim().replace(/\/+$/, '').replace(/\/metadata$/, '');
+}
+
+function savedEvalDenoisingDir() {
     try {
-        return (localStorage.getItem(EVAL_DIR_KEY) || '').trim();
+        const dir = localStorage.getItem(EVAL_DIR_KEY);
+        if (dir !== null) return dir.trim();
+        // A metadata dir saved by an older page turns into its denoising dir.
+        return cleanDenoisingDir(localStorage.getItem(OLD_EVAL_DIR_KEY) || '');
     } catch (e) {
         return '';  // private mode / storage disabled
     }
@@ -1945,13 +1955,14 @@ function savedEvalMetadataDir() {
 
 function resolvedEvalCommand() {
     if (!evalCommandTemplate) return '';
-    const dir = savedEvalMetadataDir().replace(/\/+$/, '');
+    const input = document.getElementById('eval-denoising-dir');
+    const dir = cleanDenoisingDir(input ? input.value : savedEvalDenoisingDir());
     return dir ? evalCommandTemplate.split(EVAL_DIR_TOKEN).join(dir)
                : evalCommandTemplate;
 }
 
-function onEvalMetadataDirInput() {
-    const input = document.getElementById('eval-metadata-dir');
+function onEvalDenoisingDirInput() {
+    const input = document.getElementById('eval-denoising-dir');
     if (!input) return;
     try {
         localStorage.setItem(EVAL_DIR_KEY, input.value.trim());
@@ -2006,8 +2017,8 @@ function renderEvalCommand(cmd, info) {
     const btn = document.getElementById('eval-copy-btn');
     if (btn) btn.style.display = '';
     evalCommandTemplate = cmd;
-    const input = document.getElementById('eval-metadata-dir');
-    if (input) input.value = savedEvalMetadataDir();
+    const input = document.getElementById('eval-denoising-dir');
+    if (input) input.value = savedEvalDenoisingDir();
     el.textContent = resolvedEvalCommand();
     // Click the command to select it, so manual copy works even if the
     // clipboard API is unavailable.

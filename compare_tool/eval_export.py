@@ -3,8 +3,10 @@
 Pure (no Flask) so it can be unit-tested directly. The Flask endpoints in
 app.py wrap these with access control and HTTP plumbing.
 
-A finetune experiment directory encodes everything we need:
-    <metadata>_rec__from_<checkpoint_metadata>_rec__<finetune_epoch>
+An experiment directory is named after its metadata .json (any name, e.g.
+`..._rec_`, `..._rec__cone`, `YY037A_crop`), and a finetune directory encodes
+everything we need:
+    <metadata>_from_<checkpoint_metadata>_<finetune_epoch>
 and the tournament winner string adds the selected epoch:
     <gif_path> Ep.<selected_epoch>
 """
@@ -31,17 +33,17 @@ _RAW_WINNER_RE = re.compile(r'^(?P<gif>.+?)\s+RAW\s*$')
 # Directory names go inside double quotes in generated shell lines, so they
 # may only hold word characters, dots and dashes. Anything else gets no command.
 #
-# Finetune dir: <meta>_rec_ _from_ <ckpt>_rec_ _ <finetune_epoch>
-_FT_DIR_RE = re.compile(r'^(?P<meta>[\w.-]+?_rec_)_from_(?P<ckpt>[\w.-]+?_rec_)_(?P<fe>\d+)$')
+#
+# Finetune dir, as submit_train.sh names it: <meta>_from_<ckpt>_<finetune_epoch>
+_FT_DIR_RE = re.compile(r'^(?P<meta>[\w.-]+?)_from_(?P<ckpt>[\w.-]+)_(?P<fe>\d+)$')
 # Short tile token (e.g. T01, T002) as an underscore-delimited segment. The tile
 # isn't always right before `_rec_` — names vary: `..._T01_rec_`,
 # `..._T002_0001_rec_`, `..._T03_050nm_rec_`. The leading delimiter keeps the `T`
 # in tokens like `HT_100nm` from matching (its `T` isn't digit-led anyway).
 _TILE_RE = re.compile(r'(?:^|_)(T\d+)(?:_|$)')
-# A plain training-run directory: the whole dir name IS the metadata, ending in
-# `_rec_`/`_rec` (no `_from_` checkpoint). Tile names vary a lot across datasets
-# — some carry no T<number> token at all — so match only the _rec suffix.
-_TRAIN_DIR_RE = re.compile(r'^(?!.*_from_)[\w.-]+_rec_?$')
+# A plain training-run directory: the whole dir name IS the metadata (no
+# `_from_` checkpoint).
+_TRAIN_DIR_RE = re.compile(r'^(?!.*_from_)[\w.-]+$')
 
 
 def _parse_winner(top3):
@@ -113,16 +115,21 @@ def build_csv(rows):
     return buf.getvalue()
 
 
-# Shown in the generated script's prompt — the dataset's denoising/metadata/
-# directory, which submit_eval.sh takes a path into as its first argument.
-_METADATA_DIR_EXAMPLE = ('/gpfs/gb/data/visitor/ls3722/id16a/20260925/'
-                         'PROCESSED_DATA/H2_L/denoising/metadata')
+# Shown in the generated script's prompt — the dataset's denoising/ directory,
+# whose metadata/ holds the .json that submit_eval.sh takes as its first argument.
+_DENOISING_DIR_EXAMPLE = ('/gpfs/gb/data/visitor/ls3722/id16a/20260925/'
+                          'PROCESSED_DATA/H2_L/denoising')
 
 
-# The cluster path to the dataset's denoising/metadata/ directory can't be
-# derived from a GIF path (the beamtime date isn't in it), so the command is
-# emitted with this token and the UI substitutes the dir the user has saved.
-METADATA_DIR_PLACEHOLDER = '<METADATA_DIR>'
+# The cluster path to the dataset's denoising/ directory can't be derived from
+# a GIF path (the beamtime date isn't in it), so the command is emitted with
+# this token and the UI substitutes the dir the user has saved.
+DENOISING_DIR_PLACEHOLDER = '<DENOISING_DIR>'
+
+
+def _metadata_base(denoising_dir):
+    """'<denoising>/metadata' for a denoising dir (token when none given)."""
+    return (denoising_dir or DENOISING_DIR_PLACEHOLDER).rstrip('/') + '/metadata'
 
 # How every generated eval line starts: the cluster copy of submit_eval.sh, so
 # the line runs from any directory. One constant so the results-screen
@@ -130,20 +137,20 @@ METADATA_DIR_PLACEHOLDER = '<METADATA_DIR>'
 _SUBMIT = 'bash /data/projects/xni/staff/avorobyev/sbatch_jobs/submit_eval.sh'
 
 
-def build_command(row, metadata_dir=None):
+def build_command(row, denoising_dir=None):
     """The `submit_eval.sh` line for one EvalRow (always transfer learning —
     collect_eval_rows only yields finetune rows, so the 4-arg form applies).
 
-    metadata_dir may be a shell expression such as '$metadir' for use inside a
-    generated script.
+    denoising_dir may be a shell expression such as '$denoisedir' for use inside
+    a generated script.
     """
-    base = (metadata_dir or METADATA_DIR_PLACEHOLDER).rstrip('/')
+    base = _metadata_base(denoising_dir)
     return (f'{_SUBMIT} "{base}/{row.full_metadata}.json" '
             f'"{row.selected_epoch}" "{row.full_checkpoint_metadata}" '
             f'"{row.finetune_epoch}"')
 
 
-def command_for_winner(full_label, metadata_dir=None):
+def command_for_winner(full_label, denoising_dir=None):
     """One copy-pastable `submit_eval.sh` line for a tournament winner.
 
     Follows submit_eval.sh's argument contract, which takes a *path* to the
@@ -158,8 +165,9 @@ def command_for_winner(full_label, metadata_dir=None):
 
     full_label is the app's '<gif path> Ep.<N>' candidate label — the same shape
     the saved-results 'Top 3:' line uses, so the parsing is shared with
-    collect_eval_rows. metadata_dir, when given, is prefixed onto the metadata
-    filename; otherwise METADATA_DIR_PLACEHOLDER is emitted for the UI to fill.
+    collect_eval_rows. denoising_dir, when given, is prefixed onto
+    metadata/<name>.json; otherwise DENOISING_DIR_PLACEHOLDER is emitted for the
+    UI to fill.
 
     Returns None when the path is not a recognizable experiment directory.
     """
@@ -170,7 +178,7 @@ def command_for_winner(full_label, metadata_dir=None):
         return None
     gif_path, epoch = parsed
     dirname = os.path.basename(os.path.dirname(gif_path))
-    base = (metadata_dir or METADATA_DIR_PLACEHOLDER).rstrip('/')
+    base = _metadata_base(denoising_dir)
 
     ft = _FT_DIR_RE.match(dirname)
     if ft:
@@ -198,7 +206,7 @@ def is_raw_label(full_label):
     return bool(full_label) and bool(_RAW_RE.search(full_label))
 
 
-def command_for_ranking(labels, metadata_dir=None):
+def command_for_ranking(labels, denoising_dir=None):
     """First runnable command in a ranked candidate list, and how many entries
     were passed over to reach it.
 
@@ -212,7 +220,7 @@ def command_for_ranking(labels, metadata_dir=None):
     """
     skipped = 0
     for label in labels or []:
-        cmd = command_for_winner(label, metadata_dir)
+        cmd = command_for_winner(label, denoising_dir)
         if cmd:
             return cmd, skipped
         skipped += 1
@@ -223,8 +231,8 @@ def build_sh(rows):
     """Batch script of `submit_eval.sh` calls — the same front-end the results
     screen emits, so there is only one submission script to maintain.
 
-    Prompts once for the dataset's denoising/metadata directory (submit_eval.sh
-    takes a *path* to the metadata .json) and reuses it for every line. Jobs are
+    Prompts once for the dataset's denoising directory (submit_eval.sh takes a
+    *path* to metadata/<name>.json in it) and reuses it for every line. Jobs are
     independent, so the lines aren't chained — a bad submit won't abort the rest.
     Returns just the shebang when there are no rows.
     """
@@ -232,10 +240,11 @@ def build_sh(rows):
         return '#!/bin/bash\n'
     lines = [
         '#!/bin/bash',
-        f'read -rp "Enter metadata dir (e.g. {_METADATA_DIR_EXAMPLE}): " metadir',
-        'metadir="${metadir%/}"',
+        f'read -rp "Enter denoising dir (e.g. {_DENOISING_DIR_EXAMPLE}): " denoisedir',
+        'denoisedir="${denoisedir%/}"',
+        'denoisedir="${denoisedir%/metadata}"',
         '',
     ]
     for r in rows:
-        lines.append(build_command(r, '$metadir'))
+        lines.append(build_command(r, '$denoisedir'))
     return '\n'.join(lines) + '\n'

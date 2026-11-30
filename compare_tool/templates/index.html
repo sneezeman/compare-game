@@ -230,11 +230,11 @@
             <div id="eval-command-box" style="display:none;">
                 <h3 class="eval-cmd-title">Run the evaluation for the winner</h3>
                 <div class="eval-cmd-dir-row">
-                    <label for="eval-metadata-dir">metadata dir</label>
-                    <input type="text" id="eval-metadata-dir" class="eval-cmd-dir"
+                    <label for="eval-denoising-dir">denoising dir</label>
+                    <input type="text" id="eval-denoising-dir" class="eval-cmd-dir"
                            spellcheck="false" autocapitalize="off" autocomplete="off"
-                           placeholder="/gpfs/gb/data/visitor/&lt;proposal&gt;/id16a/&lt;date&gt;/PROCESSED_DATA/&lt;sample&gt;/denoising/metadata"
-                           oninput="onEvalMetadataDirInput()">
+                           placeholder="/gpfs/gb/data/visitor/&lt;proposal&gt;/id16a/&lt;date&gt;/PROCESSED_DATA/&lt;sample&gt;/denoising"
+                           oninput="onEvalDenoisingDirInput()">
                 </div>
                 <p id="eval-command-note" class="eval-cmd-warn" style="display:none;"></p>
                 <div class="eval-cmd-row">
@@ -243,7 +243,7 @@
                             onclick="copyEvalCommand()">Copy</button>
                 </div>
                 <p class="eval-cmd-note">
-                    Run on a login node. The metadata dir is remembered in this browser —
+                    Run on a login node. The denoising dir is remembered in this browser —
                     set it once and the command is complete every time.
                     Two arguments means no transfer learning, so
                     <code>submit_eval.sh</code> derives the checkpoint and finetune epoch itself.
